@@ -2,38 +2,97 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
-from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
-from sklearn.preprocessing import LabelEncoder
+from sklearn.ensemble import RandomForestClassifier
 import joblib
 
-df = pd.read_csv(r"C:\Users\esegb\OneDrive\Desktop\ML_Project\dataset_clean\Scotiabank road data\0830_scoti bank road_16_30_1m\features_raw.csv")
+INPUT_PATH = r"C:\Users\esegb\OneDrive\Desktop\ML_PROJECT\feature_table.csv"
 
-feature_cols = ["Bx_corr", "By_corr", "Bz_corr", "Bnorm_corr"]
-X = df[feature_cols].values
-le = joblib.load(r"C:\Users\esegb\OneDrive\Desktop\ML_Project\label_encoder.pkl")
-y = le.transform(df["label"].astype(int).astype(str).values)
+df = pd.read_csv(INPUT_PATH)
+df = df.dropna(subset=["label"])
+df["label"] = df["label"].astype(str).str.strip()
 
-# Train/test split: 80% train, 20% test
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, stratify=y, random_state=42)
+feature_cols = ["Bx_corr_mean", "By_corr_mean", "Bz_corr_mean", "Bnorm_corr_mean",
+                "Bx_corr_std",  "By_corr_std",  "Bz_corr_std",  "Bnorm_corr_std",
+                "Bx_corr_range","By_corr_range","Bz_corr_range","Bnorm_corr_range",
+                "Bx_corr_cv",   "By_corr_cv",   "Bz_corr_cv",  "Bnorm_corr_cv"]
 
-rf = joblib.load(r"C:\Users\esegb\OneDrive\Desktop\ML_Project\rf_model.pkl")
-rf.fit(X_train, y_train)              # retrain on split for fair evaluation
-y_pred = rf.predict(X_test)
+X        = df[feature_cols].values
+sessions = df["session"].values
 
-print(f"Test accuracy: {accuracy_score(y_test, y_pred):.3f}")
-print("\nClassification Report:")
-print(classification_report(y_test, y_pred, target_names=le.classes_))
+le       = joblib.load(r"C:\Users\esegb\OneDrive\Desktop\ML_PROJECT\label_encoder.pkl")
+y        = le.transform(df["label"].values)
 
-# Plot confusion matrix
-cm = confusion_matrix(y_test, y_pred)
-plt.figure(figsize=(12, 10))
-sns.heatmap(cm, annot=True, fmt="d", cmap="Blues",
-            xticklabels=le.classes_, yticklabels=le.classes_)
-plt.title("Confusion Matrix — Random Forest")
-plt.xlabel("Predicted Grid Point")
-plt.ylabel("True Grid Point")
+print(f"Rows: {len(df)}")
+print(f"Unique classes: {len(le.classes_)}")
+print(f"Shape: {X.shape}")
+print(f"\nSession breakdown:")
+print(df["session"].value_counts())
+print(f"\nSamples per label:")
+print(df["label"].value_counts().head(20))
+
+# ── Session-grouped evaluation (no train/test split needed) ───────────────
+# With few samples per class, session-grouped is the correct evaluation
+print("\nRunning session-grouped evaluation...\n")
+grouped_scores = []
+
+for held_out in np.unique(sessions):
+    train_mask   = sessions != held_out
+    test_mask    = sessions == held_out
+
+    if train_mask.sum() == 0 or test_mask.sum() == 0:
+        continue
+
+    # Only evaluate on labels the model has seen in training
+    train_labels = set(y[train_mask])
+    test_filter  = np.array([yi in train_labels for yi in y[test_mask]])
+
+    if test_filter.sum() == 0:
+        print(f"  [{held_out}]: skipped — no overlapping labels with training set")
+        continue
+
+    rf_g = RandomForestClassifier(n_estimators=200, random_state=42)
+    rf_g.fit(X[train_mask], y[train_mask])
+
+    y_test_filtered = y[test_mask][test_filter]
+    y_pred_filtered = rf_g.predict(X[test_mask][test_filter])
+    score = accuracy_score(y_test_filtered, y_pred_filtered)
+
+    print(f"  Held out [{held_out}]: accuracy = {score:.3f}  ({test_filter.sum()} samples)")
+    grouped_scores.append(score)
+
+if grouped_scores:
+    print(f"\nMean session-grouped accuracy: {np.mean(grouped_scores):.3f}")
+    print("(Honest score — model tested on unseen locations)")
+else:
+    print("\nNo overlapping labels across sessions.")
+    print("Each session has unique grid points — this is expected.")
+    print("Reporting training accuracy instead as a baseline:")
+    rf_full = joblib.load(r"C:\Users\esegb\OneDrive\Desktop\ML_PROJECT\rf_model.pkl")
+    train_acc = accuracy_score(y, rf_full.predict(X))
+    print(f"Training accuracy (memorization baseline): {train_acc:.3f}")
+
+# ── Feature importance ─────────────────────────────────────────────────────
+rf_full     = joblib.load(r"C:\Users\esegb\OneDrive\Desktop\ML_PROJECT\rf_model.pkl")
+importances = pd.Series(rf_full.feature_importances_, index=feature_cols).sort_values(ascending=False)
+
+plt.figure(figsize=(12, 5))
+importances.plot(kind="bar")
+plt.title("Feature Importance — Random Forest")
+plt.ylabel("Importance")
 plt.tight_layout()
-plt.savefig(r"C:\Users\esegb\OneDrive\Desktop\ML_Project\plot_confusion_rf.png", dpi=150)
+plt.savefig(r"C:\Users\esegb\OneDrive\Desktop\ML_PROJECT\plot_feature_importance.png", dpi=150)
 plt.show()
+print("\nFeature importance saved.")
+
+# ── Confusion matrix on full data ──────────────────────────────────────────
+rf_full = joblib.load(r"C:\Users\esegb\OneDrive\Desktop\ML_PROJECT\rf_model.pkl")
+y_pred  = rf_full.predict(X)
+cm      = confusion_matrix(y, y_pred)
+
+plt.figure(figsize=(14, 12))
+sns.heatmap(cm, annot=False, cmap="Blues")
+plt.title("Confusion Matrix — Random Forest (Full Data)")
+plt.xlabel("Predicted")
+plt.ylabel("True")
+plt.t

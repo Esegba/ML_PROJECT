@@ -1,35 +1,59 @@
 import pandas as pd
 import os
 
-data_folder = r"C:\Users\esegb\OneDrive\Desktop\ML_Project\dataset_clean\Scotiabank road data\0830_scoti bank road_16_30_1m"
+# ── Root folder ────────────────────────────────────────────────────────────
+DATA_ROOT = r"C:\Users\esegb\OneDrive\Desktop\ML_PROJECT\dataset_clean"
 
-all_files = [f for f in os.listdir(data_folder) if f.lower().endswith(".csv")]
+SESSION_FOLDERS = [
+    "Scotiabank road data",
+    "Smythe park data",
+    "Toronto city hall data",
+]
 
-# Create an empty list to store each file's DataFrame
 all_dataframes = []
 
-for filename in all_files:
-    filepath = os.path.join(data_folder, filename)
-    df = pd.read_csv(filepath)
+for folder_name in SESSION_FOLDERS:
+    folder_path = os.path.join(DATA_ROOT, folder_name)
 
-    # Extract session and point info from filename
-    # Example filename: "S1_P05.csv" → session=1, point=5
-    # Adjust this parsing to match YOUR actual filenames!
-    parts = filename.replace(".csv", "").split("_")
-    df["session"]  = parts[0]   # e.g. "S1"
-    df["point_id"] = parts[1]   # e.g. "P05"
-    df["filename"] = filename   # keep the source filename
+    if not os.path.exists(folder_path):
+        print(f"⚠️  Folder not found, skipping: {folder_name}")
+        continue
 
-    all_dataframes.append(df)  # add this file's data to the list
+    # ✅ Recursively find all CSV files in subfolders
+    all_files = []
+    for root, dirs, files in os.walk(folder_path):
+        for f in files:
+            if f.lower().endswith(".csv"):
+                all_files.append(os.path.join(root, f))
 
-# Stack all DataFrames vertically into one big table
+    print(f"📂 {folder_name} — {len(all_files)} files found")
+
+    for filepath in all_files:
+        filename = os.path.basename(filepath)
+        try:
+            df = pd.read_csv(filepath)
+
+            # Extract session and point info from filename
+            parts = filename.replace(".csv", "").split("_")
+            df["session"]   = folder_name   # e.g. "Scotiabank road data"
+            df["point_id"]  = parts[1] if len(parts) > 1 else "unknown"
+            df["filename"]  = filename
+
+            all_dataframes.append(df)
+        except Exception as e:
+            print(f"  ❌ Error reading {filename}: {e}")
+
+# Combine everything
 combined_df = pd.concat(all_dataframes, ignore_index=True)
 
-print(f"Total rows loaded: {len(combined_df)}")
-print(f"Columns: {combined_df.columns.tolist()}")
-print(f"Unique sessions: {combined_df['session'].nunique()}")
-print(f"Unique grid points: {combined_df['point_id'].nunique()}")
+print(f"\n✅ Total rows loaded:    {len(combined_df)}")
+print(f"✅ Columns:              {combined_df.columns.tolist()}")
+print(f"✅ Unique sessions:      {combined_df['session'].nunique()}")
+print(f"✅ Session breakdown:")
+print(combined_df['session'].value_counts())
+print(f"\n✅ Unique grid points:   {combined_df['point_id'].nunique()}")
 
-# Save the combined table so we don't reload every time
-combined_df.to_csv(r"C:\Users\esegb\OneDrive\Desktop\ML_Project\dataset_clean\Scotiabank road data\0830_scoti bank road_16_30_1m\combined_raw.csv", index=False)
-print("\nSaved: combined_raw.csv")
+# Save combined file to project root
+out_path = r"C:\Users\esegb\OneDrive\Desktop\ML_PROJECT\combined_raw.csv"
+combined_df.to_csv(out_path, index=False)
+print(f"\n💾 Saved to: {out_path}")

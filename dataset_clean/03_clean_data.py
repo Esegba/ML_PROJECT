@@ -1,11 +1,13 @@
-
-
 import pandas as pd
-import numpy as np   # numpy handles math operations on arrays
+import numpy as np
 
-df = pd.read_csv(r"C:\Users\esegb\OneDrive\Desktop\ML_Project\dataset_clean\Scotiabank road data\0830_scoti bank road_16_30_1m\combined_raw.csv")
+# ── Load the combined file (already has all 3 sessions) ───────────────────
+INPUT_PATH  = r"C:\Users\esegb\OneDrive\Desktop\ML_PROJECT\combined_raw.csv"
+OUTPUT_PATH = r"C:\Users\esegb\OneDrive\Desktop\ML_PROJECT\cleaned_data.csv"
+
+df = pd.read_csv(INPUT_PATH)
 print(f"Rows before cleaning: {len(df)}")
-print("Exact column names:", df.columns.tolist())
+print(f"Exact column names:   {df.columns.tolist()}")
 print("First 2 rows:")
 print(df.head(2))
 
@@ -18,28 +20,29 @@ df = df.drop_duplicates()
 print(f"After removing duplicates: {len(df)}")
 
 # --- 3. Remove physically impossible values ---
-# Bnorm should be positive and realistic (e.g., 20,000–100,000 nT for Earth's field)
 df = df[df["B norm"] > 0]
-df = df[df["B norm"] < 1000000]    # 200 µT upper bound
+df = df[df["B norm"] < 1000000]   # 200 µT upper bound
 print(f"After outlier filter: {len(df)}")
 
-# --- 4. Apply offset correction (from the paper, Eq. 1) ---
-# Replace these offsets with the actual calibration values from your study
-Bx_offset = 0.0   # measured baseline offset for Bx
-By_offset = 0.0   # measured baseline offset for By
-Bz_offset = 0.0   # measured baseline offset for Bz
+# --- 4. Apply offset correction ---
+Bx_offset = 0.0
+By_offset = 0.0
+Bz_offset = 0.0
 
-df["Bx_corr"]    = df["Bx"] - Bx_offset
-df["By_corr"]    = df["By"] - By_offset
-df["Bz_corr"]    = df["Bz"] - Bz_offset
+df["Bx_corr"]   = df["Bx"] - Bx_offset
+df["By_corr"]   = df["By"] - By_offset
+df["Bz_corr"]   = df["Bz"] - Bz_offset
 
-# Recompute corrected Bnorm using Eq. 2 from the paper
+# Recompute corrected Bnorm
 df["Bnorm_corr"] = np.sqrt(df["Bx_corr"]**2 +
-                          df["By_corr"]**2 +
-                          df["Bz_corr"]**2)
+                            df["By_corr"]**2 +
+                            df["Bz_corr"]**2)
 
 print(f"\nRows after cleaning: {len(df)}")
+print(f"Session breakdown after cleaning:")
+print(df["session"].value_counts())
 print(df[["Bx_corr","By_corr","Bz_corr","Bnorm_corr"]].describe())
 
-df.to_csv(r"C:\Users\esegb\OneDrive\Desktop\ML_Project\dataset_clean\Scotiabank road data\0830_scoti bank road_16_30_1m\cleaned_data.csv", index=False)
-print("\nSaved: cleaned_data.csv")
+# Save
+df.to_csv(OUTPUT_PATH, index=False)
+print(f"\n💾 Saved cleaned data to: {OUTPUT_PATH}")

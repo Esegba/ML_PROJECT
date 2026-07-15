@@ -1,26 +1,25 @@
 import pandas as pd
 import numpy as np
 
-df = pd.read_csv(r"C:\Users\esegb\OneDrive\Desktop\ML_Project\dataset_clean\Scotiabank road data\0830_scoti bank road_16_30_1m\cleaned_data.csv")
+INPUT_PATH  = r"C:\Users\esegb\OneDrive\Desktop\ML_PROJECT\features_raw.csv"
+OUTPUT_PATH = r"C:\Users\esegb\OneDrive\Desktop\ML_PROJECT\feature_table.csv"
 
-# If the cleaned file already has spatial metadata, keep it.
-if {"x", "y", "label"}.issubset(df.columns):
-    pass
-else:
-    # Fallback mapping for files that do not yet contain x/y/label metadata.
-    point_ids = sorted(df["point_id"].astype(str).unique())
-    point_coords = {point_id: (idx, 0) for idx, point_id in enumerate(point_ids)}
-    df["x"] = df["point_id"].astype(str).map(lambda p: point_coords.get(p, (np.nan, np.nan))[0])
-    df["y"] = df["point_id"].astype(str).map(lambda p: point_coords.get(p, (np.nan, np.nan))[1])
-    df["label"] = df["point_id"].astype(str)
+df = pd.read_csv(INPUT_PATH)
 
-# Print a preview
-print("Feature table with coordinates:")
-print(df[["session", "point_id", "x", "y", "label"]].head(10))
-print(f"\nShape: {df.shape}")
+# ✅ Assign label directly from point_id — no x/y mapping needed
+df["label"] = df["point_id"].astype(str).str.strip()
+df["x"] = 0  # placeholder
+df["y"] = 0  # placeholder
 
-# Drop rows where coordinates could not be mapped
-df = df.dropna(subset=["x", "y"])
+# Remove junk rows where point_id is literally "data" or "raw"
+junk = ["data", "raw", "nan", "none", ""]
+df = df[~df["label"].str.lower().isin(junk)]
 
-df.to_csv(r"C:\Users\esegb\OneDrive\Desktop\ML_Project\dataset_clean\Scotiabank road data\0830_scoti bank road_16_30_1m\features_raw.csv", index=False)
-print("\nSaved: features_raw.csv")
+print(f"Shape: {df.shape}")
+print(f"\nSession breakdown:")
+print(df["session"].value_counts())
+print(f"\nSample labels: {df['label'].unique()[:10]}")
+print(f"Label null count: {df['label'].isna().sum()}")
+
+df.to_csv(OUTPUT_PATH, index=False)
+print(f"\n💾 Saved to: {OUTPUT_PATH}")

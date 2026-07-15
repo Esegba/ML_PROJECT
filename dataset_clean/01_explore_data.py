@@ -1,36 +1,70 @@
-import pandas as pd   # pandas reads CSV files (like Excel for Python)
+import pandas as pd
 import os
 
-data_folder = r"C:\Users\esegb\OneDrive\Desktop\ML_Project\dataset_clean\Scotiabank road data\0830_scoti bank road_16_30_1m"
+# ── Root folder ────────────────────────────────────────────────────────────
+DATA_ROOT = r"C:\Users\esegb\OneDrive\Desktop\ML_PROJECT\dataset_clean"
 
-# Verify
-print("Folder exists:", os.path.exists(data_folder))
-print("\nAll files found:")
-for f in os.listdir(data_folder):
-    print(f)
+SESSION_FOLDERS = [
+    "Scotiabank road data",
+    "Smythe park data",
+    "Toronto city hall data",
+]
 
-# Get only CSV files
-all_files = [f for f in os.listdir(data_folder) if f.lower().endswith(".csv")]
-print(f"\nTotal CSV files found: {len(all_files)}")
-# Load just the first file to inspect it
-first_file = os.path.join(data_folder, all_files[0])
-df = pd.read_csv(first_file)
+print("=" * 50)
+print("EXPLORING ALL SESSION FOLDERS")
+print("=" * 50)
 
-# --- Print basic information ---
-print("\n=== First 5 rows of data ===")
-print(df.head())                      # shows the first 5 rows
+all_sample_dfs = []
 
-print("\n=== Column names ===")
-print(df.columns.tolist())            # lists every column name
+for folder_name in SESSION_FOLDERS:
+    folder_path = os.path.join(DATA_ROOT, folder_name)
 
-print("\n=== Shape (rows, columns) ===")
-print(df.shape)                       # e.g. (1800, 5) means 1800 rows, 5 columns
+    if not os.path.exists(folder_path):
+        print(f"\n  Folder not found: {folder_name}")
+        continue
 
-print("\n=== Data types ===")
-print(df.dtypes)                      # are columns numbers or text?
+    # ✅ Walk recursively to find ALL csv files in subfolders
+    all_files = []
+    for root, dirs, files in os.walk(folder_path):
+        for f in files:
+            if f.lower().endswith(".csv"):
+                all_files.append(os.path.join(root, f))
 
-print("\n=== Missing values per column ===")
-print(df.isnull().sum())              # counts NaN (empty) cells
+    print(f"\n {folder_name}")
+    print(f"   Total CSV files found: {len(all_files)}")
 
-print("\n=== Basic statistics ===")
-print(df.describe())   
+    if not all_files:
+        continue
+
+    # Load just the first file to inspect structure
+    df = pd.read_csv(all_files[0])
+    df["session"] = folder_name
+
+    print(f"   Sample file: {os.path.basename(all_files[0])}")
+    print(f"\n   === First 5 rows ===")
+    print(df.head())
+
+    print(f"\n   === Column names ===")
+    print(df.columns.tolist())
+
+    print(f"\n   === Shape (rows, columns) ===")
+    print(df.shape)
+
+    print(f"\n   === Data types ===")
+    print(df.dtypes)
+
+    print(f"\n   === Missing values per column ===")
+    print(df.isnull().sum())
+
+    print(f"\n   === Basic statistics ===")
+    print(df.describe())
+
+    all_sample_dfs.append(df)
+
+# Cross-session column consistency check
+print("\n" + "=" * 50)
+print("CROSS-SESSION COLUMN CHECK")
+print("=" * 50)
+for df in all_sample_dfs:
+    session = df["session"].iloc[0]
+    print(f"{session}: {df.columns.tolist()}")
